@@ -18,6 +18,7 @@
 │   └── draw.go          # drawing helpers
 ├── third_party/vaxis/   # vendored fork of go.rockorager.dev/vaxis (TUI library), wired in by `replace` in go.mod
 ├── docs/                # project documentation
+│   └── software-factory/ # Jira workflow for Claude-built tickets: PLAYBOOK.md onboarding guide, TODO.md open points, flowchart PNGs and their `diagrams` script, workflow-explainer.mp4 video
 ├── .claude/rules/       # rules imported by CLAUDE.md
 ├── Makefile             # every command runs through a target; `make help` lists them
 ├── Dockerfile           # dev and production images
