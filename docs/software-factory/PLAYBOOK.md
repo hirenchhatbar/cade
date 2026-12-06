@@ -101,7 +101,7 @@ The PM chooses the path. If the PM is not sure, they ask the main developer in a
    - to `Ready for Dev` if the plan is approved.
    - to `In Progress` if the work had started (Spike only).
 
-During `Plan Review`, `Developer Review` or `QAT`, ask questions in a comment. Do not move the ticket to `Blocked`.
+During `Plan Review`, `Developer Review` or `QAT`, write the question in a comment, move the ticket to `Blocked` and assign the main developer.
 
 ## Diagram legend
 
