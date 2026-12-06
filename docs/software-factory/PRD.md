@@ -26,6 +26,7 @@ The team process that this mode automates is in `PLAYBOOK.md`.
 - Running the factory on more than one machine against the same board (the ticket lock is local).
 - Project MCP servers (`.mcp.json`) in factory sessions. None are configured today; revisit when one is added.
 - Per-repo configuration.
+- The factory view in the TUI (`-f, --factory`); `--progress` covers it for now.
 - Inbound webhooks from trackers (cade polls).
 - Deploy, release and rollback.
 - Merging PRs. People merge.
@@ -47,7 +48,7 @@ The team process that this mode automates is in `PLAYBOOK.md`.
 | D11 | Worktrees live inside the repo, at `<repo>/.worktrees/<KEY>`, and `.worktrees/` is gitignored. | `claude-firejail.sh` picks the Claude config dir from `$PWD`; a path inside the repo keeps that routing correct with no wrapper change. |
 | D12 | State persists in a JSON file, `~/.config/cade/factory-state.json`, written by one goroutine. SQLite only when history queries are needed. | Same pattern as `projects.json` and `state.json`. Keeps the static `CGO_ENABLED=0` build. |
 | D13 | Post-session actions are hooks on factory events: `command` (event JSON on stdin) or `http` (event JSON as POST body). A failing hook is logged and never changes a ticket. | Decoupled: the core does not know the handlers. |
-| D14 | A separate factory view, opened with `-f, --factory`. | The current views stay as they are. The view also shows worktree sessions, which the sidebar cannot. |
+| D14 | The factory view (`-f, --factory`) comes later. Until then, `-p, --progress` (D40) shows progress. | The simplest useful view first. The current views stay as they are. |
 | D15 | Factory code lives in its own files. It reuses `account.cmd()`, the `pane` interface and toasts, and does not copy them. | Single source of truth; small changes to existing files. |
 | D16 | The state machine is plain Go: a lookup of `workflows[name][state]` on the parsed YAML. No state machine package (`looplab/fsm`, `qmuntal/stateless`). | The tracker holds the state and people make most transitions, so an in-memory FSM would only duplicate it. No new dependency for a few lines. |
 | D17 | Sessions run through the account `command` (`claude-firejail.sh`: firejail plus `--dangerously-skip-permissions`). The factory adds no permission flags. | firejail is the safety boundary, the same as for interactive sessions. |
@@ -69,10 +70,12 @@ The team process that this mode automates is in `PLAYBOOK.md`.
 | D33 | Every Claude step runs in the ticket's worktree, never in the main checkout. The first Claude step creates the worktree; later steps reuse it. A Spike's worktree is a detached `origin/<baseBranch>` with no branch. | Sessions run with `--dangerously-skip-permissions`; the main checkout is the developer's own working copy. |
 | D34 | Every step prompt ends with a fixed result block (see "Result contract"). cade reads it to choose the next state. | D23 and D30 need cade to tell done, question and failure apart. |
 | D35 | The input of a step is the ticket's description plus all its comments. | A plan rework needs the developer's feedback; the build step needs the approved plan. |
-| D36 | The factory has an on/off switch (`enabled` in `factory.yaml`), shown in the factory view and the settings tab. A systemd user unit for `cade --serve` is optional. | `cade --serve` only runs after cade starts; the switch lets the developer pause the factory. |
+| D36 | The factory has an on/off switch (`enabled` in `factory.yaml`), shown in the settings tab and by `--progress`. A systemd user unit for `cade --serve` is optional. | `cade --serve` only runs after cade starts; the switch lets the developer pause the factory. |
 | D37 | The settings tab (D27) shows `enabled`, `poll.interval`, `poll.concurrency`, `limits.rejections` and `limits.sessionTimeout`. Connectors, workflows and projects are edited in the file. | Those sections are too complex for a dialog. |
 | D38 | A QA fix after a merge reuses the ticket's worktree if it still exists; otherwise cade creates it again from `origin/<baseBranch>`. If the old remote branch still exists, the ticket goes to `Blocked`. | Manual worktree removal (D26) leaves both cases possible. |
 | D39 | A rejection is a ticket that returns from a `human` state to the same Claude step. | Makes `limits.rejections` countable. |
+| D40 | `cade -p, --progress [project]` prints the factory's state once and exits: one line per ticket, with its state, step, session status, age, attempt and last activity. It reads `factory-state.json` and the session logs, not the socket, so it also works when `cade --serve` is down. Exit code 0. For a live display: `watch -n 5 cade --progress`. | The simplest progress view; no server change. |
+| D41 | Each session runs with `--output-format stream-json`, and cade writes the stream to `~/.cache/cade/factory/<KEY>.log`. | Gives `--progress` its last activity, and keeps a record of each run. |
 
 ## Architecture
 
@@ -84,8 +87,9 @@ flowchart LR
     S -->|result| C
     C -->|read/write| ST[(factory-state.json)]
     C -->|events| H[Hooks: command / http]
-    V[Factory view<br/>cade -f] -->|reads| ST
-    V -->|resume after it ends| S
+    S -->|stream-json| L[(Session logs<br/>~/.cache/cade/factory)]
+    P[cade --progress] -->|reads| ST
+    P -->|last line| L
 ```
 
 ### Main loop
@@ -177,6 +181,21 @@ Claude's auto-memory is keyed by path, so each worktree starts with empty memory
 - A ticket that is locked is skipped by the poll, not queued.
 - `git worktree add` refuses a branch that is already checked out, which is a second guard for build steps.
 
+### Progress
+
+```
+$ cade --progress
+factory: on · 2/2 sessions running · next poll in 42s
+
+PROJECT  TICKET   STATE        STEP   SESSION    AGE  ATTEMPT  LAST ACTIVITY
+mmp      MMP-101  ready        build  running    12m  1        Running make test
+mmp      MMP-104  todo         plan   running     3m  1        Reading src/auth/login.go
+mmp      MMP-099  plan_review  —      done        1h  1        Plan posted: 3 files to change.
+mmp      MMP-097  blocked      build  failed      2h  2        Tests fail in pkg/export
+```
+
+When `cade --serve` is down, the first line says `factory: stopped` and the table shows the last known state.
+
 ### Setup check
 
 `cade -c, --check [-o, --online] [project]` checks everything, or one project. Without `--online` it makes no network calls, so it stays fast and works offline. It prints one line per check with ok or the problem, and exits 1 if any check fails. It never prints a secret value, only "set" or "missing".
@@ -194,7 +213,7 @@ Claude's auto-memory is keyed by path, so each worktree starts with empty memory
 ## Sample configuration
 
 ```yaml
-# ~/.config/cade/factory.yaml — software factory (cade -f, --factory)
+# ~/.config/cade/factory.yaml — software factory (cade --check, cade --progress)
 
 enabled: true            # on/off switch for the whole factory
 
