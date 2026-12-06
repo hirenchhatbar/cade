@@ -1,0 +1,214 @@
+<!doctype html>
+<html
+  lang="en"
+  data-composition-variables='[
+  {"id":"color-ground","type":"color","label":"Background","default":"#F4F5F7"},
+  {"id":"color-ink","type":"color","label":"Text","default":"#172B4D"},
+  {"id":"color-claude","type":"color","label":"Claude","default":"#2F5BD3"},
+  {"id":"color-dev","type":"color","label":"Developer","default":"#1F7A3A"},
+  {"id":"color-pm","type":"color","label":"PM","default":"#A34F00"},
+  {"id":"font-display","type":"string","label":"Display font","default":"Outfit"}
+]'
+>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+    <style>
+      :root {
+        --color-ground: #f4f5f7;
+        --color-ink: #172b4d;
+        --color-muted: #44546f;
+        --color-claude: #2f5bd3;
+        --color-dev: #1f7a3a;
+        --color-pm: #a34f00;
+        --font-display: "Outfit";
+        --font-mono: "IBM Plex Mono";
+      }
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { width: 1920px; height: 1080px; overflow: hidden; background: var(--color-ground); }
+      #root { position: relative; width: 100%; height: 100%; font-family: var(--font-display); color: var(--color-ink); }
+      .scene { position: absolute; inset: 0; }
+
+      /* Hook and outro */
+      .center { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 28px; }
+      .big { font-size: 96px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.05; }
+      .big span { display: inline-block; }
+      .blue { color: var(--color-claude); }
+      .green { color: var(--color-dev); }
+      .path { font-family: var(--font-mono); font-size: 34px; color: var(--color-muted); }
+
+      /* Board */
+      #board-head { position: absolute; left: 170px; right: 170px; top: 110px; display: flex; justify-content: space-between; align-items: center; }
+      #board-title { font-size: 44px; font-weight: 700; }
+      .legend { display: flex; gap: 32px; font-size: 30px; font-weight: 600; }
+      .legend i { display: inline-block; width: 16px; height: 16px; border-radius: 50%; margin-right: 10px; }
+      .col { position: absolute; top: 200px; width: 300px; height: 600px; background: #ebecf0; border-radius: 16px; }
+      .col h3 { font-family: var(--font-mono); font-size: 28px; font-weight: 600; color: var(--color-muted); padding: 18px 16px; letter-spacing: 0.04em; }
+      #card { position: absolute; left: 186px; top: 270px; width: 268px; background: #fff; border-radius: 12px; padding: 14px; box-shadow: 0 6px 18px rgba(9, 30, 66, 0.18); }
+      .card-id { font-family: var(--font-mono); font-size: 28px; color: var(--color-muted); }
+      .card-title { font-size: 30px; font-weight: 700; margin: 6px 0 16px; }
+      .row { position: relative; height: 44px; }
+      .top { position: relative; height: 40px; }
+      .chip { position: absolute; left: 0; top: 0; font-family: var(--font-mono); font-size: 28px; font-weight: 600; padding: 4px 6px; border-radius: 6px; background: #dfe1e6; color: var(--color-ink); white-space: nowrap; }
+      .who { position: absolute; right: 0; top: -2px; font-size: 28px; font-weight: 700; color: #fff; padding: 2px 10px; border-radius: 20px; }
+      .who.c { background: var(--color-claude); }
+      .who.d { background: var(--color-dev); }
+      .who.p { background: var(--color-pm); }
+      #pr { position: absolute; left: 0; top: 6px; font-family: var(--font-mono); font-size: 28px; color: var(--color-claude); font-weight: 600; }
+      #qa-fail { position: absolute; left: 0; top: 6px; font-size: 28px; font-weight: 700; color: #b22222; }
+
+      .panel { position: absolute; left: 186px; top: 520px; width: 268px; background: #fff; border-radius: 12px; padding: 16px 18px; box-shadow: 0 4px 12px rgba(9, 30, 66, 0.12); font-size: 28px; line-height: 1.4; }
+      .panel b { display: block; font-size: 28px; color: var(--color-claude); margin-bottom: 4px; }
+      #approve-btn { display: inline-block; background: var(--color-dev); color: #fff; font-weight: 700; font-size: 28px; padding: 10px 18px; border-radius: 8px; }
+      #approve-note { margin-top: 12px; font-size: 28px; font-weight: 600; color: var(--color-dev); }
+      #cursor { position: absolute; left: 394px; top: 578px; width: 34px; }
+
+      #arrows { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; }
+      .arrow-label { position: absolute; font-size: 28px; font-weight: 700; color: var(--color-pm); background: var(--color-ground); padding: 0 10px; }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="main" data-start="0" data-duration="23.5" data-width="1920" data-height="1080">
+      <!-- Scene 1: hook -->
+      <div id="hook" class="clip scene center" data-start="0" data-duration="2.8" data-track-index="1">
+        <div class="big blue"><span>Claude</span> <span>does</span> <span>the</span> <span>work.</span></div>
+        <div class="big green"><span>People</span> <span>make</span> <span>the</span> <span>calls.</span></div>
+      </div>
+
+      <!-- Scenes 2-5: the board -->
+      <div id="board" class="clip scene" data-start="2.8" data-duration="17" data-track-index="2" data-layout-allow-overlap>
+        <div id="board-head">
+          <div id="board-title">MMP board</div>
+          <div class="legend">
+            <span class="blue"><i style="background: var(--color-claude)"></i>Claude</span>
+            <span class="green"><i style="background: var(--color-dev)"></i>Developer</span>
+            <span style="color: var(--color-pm)"><i style="background: var(--color-pm)"></i>PM</span>
+          </div>
+        </div>
+        <div class="col" style="left: 170px"><h3>TODO</h3></div>
+        <div class="col" style="left: 490px"><h3>IN-PROGRESS</h3></div>
+        <div class="col" style="left: 810px"><h3>DEV REVIEW</h3></div>
+        <div class="col" style="left: 1130px"><h3>QAT</h3></div>
+        <div class="col" style="left: 1450px"><h3>DONE</h3></div>
+
+        <div id="plan-panel" class="panel"><b>Plan posted</b>3 files to change</div>
+        <div id="approve-panel" class="panel">
+          <div id="approve-btn">Approve plan</div>
+          <div id="approve-note">Only the main developer</div>
+        </div>
+        <svg id="cursor" viewBox="0 0 24 24"><path d="M3 2l7 19 2.5-7.5L20 11z" fill="#172B4D" stroke="#fff" stroke-width="1.5" /></svg>
+
+        <div id="card" data-layout-allow-overlap>
+          <div class="top"><span class="card-id">MMP-101</span>
+            <span class="who c" id="w-claude">Claude</span>
+            <span class="who d" id="w-dev">Dev</span>
+            <span class="who p" id="w-pm">PM</span>
+          </div>
+          <div class="card-title">Add CSV import</div>
+          <div class="row">
+            <span class="chip" id="s-todo">To Do</span>
+            <span class="chip" id="s-plan">Plan Review</span>
+            <span class="chip" id="s-ready">Ready for Dev</span>
+            <span class="chip" id="s-prog">In Progress</span>
+            <span class="chip" id="s-rev">Dev Review</span>
+            <span class="chip" id="s-qat">QAT</span>
+            <span class="chip" id="s-done">Done ✓</span>
+          </div>
+          <div class="row">
+            <div id="pr">PR #87 linked</div>
+            <div id="qa-fail">QA failed</div>
+          </div>
+        </div>
+
+        <svg id="arrows" viewBox="0 0 1920 1080" data-layout-ignore>
+          <defs>
+            <marker id="head" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+              <path d="M0 0L10 5L0 10z" fill="#A34F00" />
+            </marker>
+          </defs>
+          <path id="arrow-bug" d="M1280 810 C1280 900, 640 900, 640 820" fill="none" stroke="#A34F00" stroke-width="6" marker-end="url(#head)" />
+          <path id="arrow-plan" d="M1280 810 C1280 1010, 320 1010, 320 820" fill="none" stroke="#A34F00" stroke-width="6" marker-end="url(#head)" />
+        </svg>
+        <div id="label-bug" class="arrow-label" style="left: 840px; top: 858px">bug → In Progress</div>
+        <div id="label-plan" class="arrow-label" style="left: 610px; top: 948px">wrong plan → To Do</div>
+      </div>
+
+      <!-- Scene 6: outro -->
+      <div id="outro" class="clip scene center" data-start="19.8" data-duration="3.7" data-track-index="3">
+        <div class="big">Always assign <span class="blue">the next person.</span></div>
+        <div class="path">docs/software-factory/PLAYBOOK.md</div>
+      </div>
+
+      <!-- Voice-over, one clip per scene -->
+      <audio id="vo1" class="clip" data-start="0.4" data-duration="1.75" data-track-index="10" data-volume="1" src="assets/vo/vo1.wav"></audio>
+      <audio id="vo2" class="clip" data-start="3.0" data-duration="3.59" data-track-index="11" data-volume="1" src="assets/vo/vo2.wav"></audio>
+      <audio id="vo3" class="clip" data-start="7.3" data-duration="1.82" data-track-index="12" data-volume="1" src="assets/vo/vo3.wav"></audio>
+      <audio id="vo4" class="clip" data-start="9.7" data-duration="4.7" data-track-index="13" data-volume="1" src="assets/vo/vo4.wav"></audio>
+      <audio id="vo5" class="clip" data-start="15.1" data-duration="3.95" data-track-index="14" data-volume="1" src="assets/vo/vo5.wav"></audio>
+      <audio id="vo6" class="clip" data-start="20.0" data-duration="2.44" data-track-index="15" data-volume="1" src="assets/vo/vo6.wav"></audio>
+    </div>
+    <script>
+      const tl = gsap.timeline({ paused: true });
+      const COL = 320; // column pitch in px
+      const chips = ["#s-todo", "#s-plan", "#s-ready", "#s-prog", "#s-rev", "#s-qat", "#s-done"];
+      const whos = ["#w-claude", "#w-dev", "#w-pm"];
+      // Show exactly one status chip and one assignee at time t.
+      function state(t, chip, who) {
+        chips.forEach((c) => tl.set(c, { opacity: c === chip ? 1 : 0 }, t));
+        whos.forEach((w) => tl.set(w, { opacity: w === who ? 1 : 0 }, t));
+      }
+      function moveCard(t, col) {
+        tl.to("#card", { x: col * COL, duration: 0.5, ease: "power3.inOut" }, t);
+      }
+
+      // Scene 1: hook, per-word blur-in
+      tl.fromTo("#hook .blue span", { opacity: 0, filter: "blur(6px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.15, stagger: 0.08 }, 0.2);
+      tl.fromTo("#hook .green span", { opacity: 0, filter: "blur(6px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.15, stagger: 0.08 }, 1.0);
+      tl.to("#hook > div", { opacity: 0, filter: "blur(8px)", duration: 0.2 }, 2.55);
+
+      // Initial board state
+      tl.set(["#plan-panel", "#approve-panel", "#cursor", "#pr", "#qa-fail", "#label-bug", "#label-plan"], { opacity: 0 }, 0);
+      tl.set(["#arrow-bug", "#arrow-plan"], { strokeDasharray: 1400, strokeDashoffset: 1400, opacity: 0 }, 0);
+      state(0, "#s-todo", "#w-claude");
+
+      // Scene 2: plan (2.8 - 7.2)
+      tl.fromTo("#board-head, .col", { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.5, ease: "expo.out", stagger: 0.05 }, 2.8);
+      tl.fromTo("#card", { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.5, ease: "expo.out" }, 3.2);
+      tl.fromTo("#plan-panel", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.4, ease: "expo.out" }, 4.3);
+      state(5.9, "#s-plan", "#w-dev");
+
+      // Scene 3: approve (7.2 - 9.6)
+      tl.to("#plan-panel", { opacity: 0, duration: 0.2 }, 7.1);
+      tl.fromTo("#approve-panel", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.4, ease: "expo.out" }, 7.3);
+      tl.fromTo("#cursor", { opacity: 0, x: 160, y: 120 }, { opacity: 1, x: 0, y: 0, duration: 0.6, ease: "power3.out" }, 7.6);
+      state(8.4, "#s-ready", "#w-claude");
+      tl.to(["#approve-panel", "#cursor"], { opacity: 0, duration: 0.25 }, 9.3);
+
+      // Scene 4: build (9.6 - 15.0)
+      moveCard(9.8, 1); state(10.0, "#s-prog", "#w-claude");
+      moveCard(11.4, 2); state(11.6, "#s-rev", "#w-dev");
+      tl.to("#pr", { opacity: 1, duration: 0.2 }, 11.6);
+      moveCard(12.9, 3); state(13.1, "#s-qat", "#w-pm");
+      moveCard(14.2, 4); state(14.4, "#s-done", "#w-pm");
+
+      // Scene 5: QA fails (15.0 - 19.8)
+      moveCard(15.1, 3); state(15.3, "#s-qat", "#w-pm");
+      tl.to("#pr", { opacity: 0, duration: 0.15 }, 15.1);
+      tl.to("#qa-fail", { opacity: 1, duration: 0.2 }, 15.3);
+      tl.set("#arrow-bug", { opacity: 1 }, 15.4);
+      tl.to("#arrow-bug", { strokeDashoffset: 0, duration: 0.7, ease: "power2.inOut" }, 15.4);
+      tl.to("#label-bug", { opacity: 1, duration: 0.25 }, 15.8);
+      tl.set("#arrow-plan", { opacity: 1 }, 17.2);
+      tl.to("#arrow-plan", { strokeDashoffset: 0, duration: 0.8, ease: "power2.inOut" }, 17.2);
+      tl.to("#label-plan", { opacity: 1, duration: 0.25 }, 17.7);
+      tl.to("#board > *", { opacity: 0, filter: "blur(8px)", duration: 0.25 }, 19.5);
+
+      // Scene 6: outro
+      tl.fromTo("#outro .big", { opacity: 0, filter: "blur(8px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.2 }, 19.9);
+      tl.fromTo("#outro .path", { opacity: 0 }, { opacity: 1, duration: 0.3 }, 20.6);
+
+      window.__timelines["main"] = tl;
+    </script>
+  </body>
+</html>
