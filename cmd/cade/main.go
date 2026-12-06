@@ -117,11 +117,14 @@ type renaming struct {
 
 // settings is the , dialog. issues are what checkConfig found after the last
 // $EDITOR run; the config in use then is still the one from before the edit.
+// On the Factory tab they are what parseFactory found.
 type settings struct {
-	sel    int // highlighted row, see settingRows
+	tab    int // tabGeneral or tabFactory
+	sel    int // highlighted row, see settingRows and factoryRows
 	issues []string
-	typing bool   // editing editor.cmd in its row
-	cmd    string // editor.cmd as typed so far
+	typing bool          // editing editor.cmd in its row
+	cmd    string        // editor.cmd as typed so far
+	fac    factoryConfig // factory.yaml, read when the Factory tab is shown
 }
 
 // confirmation is a pending yes/no question, shown as a dialog; yes runs on y.
@@ -266,16 +269,29 @@ func cli(args []string, out, errOut io.Writer) int {
 	case "-h", "--help":
 		fmt.Fprint(out, usage())
 	case "-c", "--check":
-		home, _ := os.UserHomeDir()
-		cwd, _ := os.Getwd()
-		_, issues, _ := checkConfig(configPath(), home, cwd)
-		if len(issues) > 0 {
-			fmt.Fprintf(errOut, "%s:\n%s\n", configPath(), indent(strings.Join(issues, "\n")))
+		online, project := false, ""
+		for _, a := range args[1:] {
+			switch {
+			case a == "-o" || a == "--online":
+				online = true
+			case project == "" && !strings.HasPrefix(a, "-"):
+				project = a
+			default:
+				fmt.Fprintf(errOut, "cade: unknown option %q\n\n%s", a, usage())
+				return 2
+			}
+		}
+		if !checkAll(out, project, online) {
 			return 1
 		}
-		fmt.Fprintf(out, "%s: ok\n", configPath())
+	case "-p", "--progress":
+		project := ""
+		if len(args) > 1 {
+			project = args[1]
+		}
+		progress(out, project)
 	case "-s", "--serve":
-		return serve()
+		return serve(true)
 	case "-k", "--keys":
 		fmt.Fprint(out, keysMarkdown())
 	case "-v", "--version":
@@ -337,7 +353,13 @@ all shortcuts.
 
 Options:
   -h, --help     show this help
-  -c, --check    list problems in config.yaml
+  -c, --check [-o, --online] [project]
+                 list problems in config.yaml and factory.yaml, and in the
+                 factory setup of all projects or one; --online also checks
+                 the tracker, GitHub and the Claude proxy
+  -p, --progress [project]
+                 print the software factory's tickets and sessions once;
+                 for a live view: watch -n 5 cade --progress
   -m, --mobile   phone layout: the sidebar or the pane, one at a time, full
                  width; tap the pane's title bar for the sidebar, ✕ or Tab back
   -d, --density  sidebar density for this run: compact or comfortable, a
@@ -351,6 +373,8 @@ Files in ` + filepath.Dir(projectsPath()) + `:
   projects.json  projects, their order and collapsed state, session titles and stars (written by Cade)
   state.json     remembered UI state (written by Cade)
   config.yaml    theme and claude accounts (edited by you; the theme also from , settings)
+  factory.yaml   software factory: trackers, workflows, projects (edited by you; switches also from , settings)
+  factory-state.json  software factory tickets and locks (written by cade --serve)
 `
 }
 
@@ -997,23 +1021,7 @@ func (a *app) stepRecent() {
 // then on; any issue keeps the config in use and lists the issues in the dialog.
 func (a *app) editConfig() {
 	path := configPath()
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		a.set.issues = []string{err.Error()}
-		return
-	}
-	// through sh, like git, so an editor with flags ("code -w") works
-	cmd := exec.Command("sh", "-c", envEditor()+` "$1"`, "sh", path)
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
-	if err := a.vx.Suspend(); err != nil {
-		a.set.issues = []string{"suspend: " + err.Error()}
-		return
-	}
-	runErr := cmd.Run()
-	if err := a.vx.Resume(); err != nil {
-		a.fail("resume: ", err)
-	}
-	if runErr != nil {
-		a.set.issues = []string{"editor: " + runErr.Error()}
+	if !a.runEditor(path) {
 		return
 	}
 	cfg, issues, _ := checkConfig(path, a.home, a.cwd)
@@ -1024,6 +1032,38 @@ func (a *app) editConfig() {
 	a.th, _ = loadTheme(cfg) // no issues, so no theme error
 	a.refresh()              // an account may now keep its sessions elsewhere
 	a.notify(toastOK, "config.yaml reloaded")
+}
+
+// editFactory runs $EDITOR on factory.yaml, then rereads it into the Factory tab.
+func (a *app) editFactory() {
+	if a.runEditor(factoryPath()) {
+		a.loadFactory()
+	}
+}
+
+// runEditor runs $EDITOR on path with cade suspended. false: it did not run
+// cleanly, and the settings dialog's issues say why.
+func (a *app) runEditor(path string) bool {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		a.set.issues = []string{err.Error()}
+		return false
+	}
+	// through sh, like git, so an editor with flags ("code -w") works
+	cmd := exec.Command("sh", "-c", envEditor()+` "$1"`, "sh", path)
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+	if err := a.vx.Suspend(); err != nil {
+		a.set.issues = []string{"suspend: " + err.Error()}
+		return false
+	}
+	runErr := cmd.Run()
+	if err := a.vx.Resume(); err != nil {
+		a.fail("resume: ", err)
+	}
+	if runErr != nil {
+		a.set.issues = []string{"editor: " + runErr.Error()}
+		return false
+	}
+	return true
 }
 
 // envEditor is the editor from the environment, picked like git does.

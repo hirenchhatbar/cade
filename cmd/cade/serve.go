@@ -132,8 +132,9 @@ type sub struct {
 	done        chan struct{}
 }
 
-// serve runs the server until it fails; it reports the exit code.
-func serve() int {
+// serve runs the server until it fails; it reports the exit code. With
+// factory set it also runs the software factory, once it owns the socket (D19).
+func serve(factory bool) int {
 	path := sockPath()
 	if c, err := net.Dial("unix", path); err == nil {
 		c.Close()
@@ -148,6 +149,10 @@ func serve() int {
 		return 1
 	}
 	s := &server{sessions: map[string]*hosted{}}
+	if factory {
+		home, _ := os.UserHomeDir()
+		go runFactory(home)
+	}
 	for {
 		c, err := ln.Accept()
 		if err != nil {

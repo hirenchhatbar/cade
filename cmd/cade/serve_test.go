@@ -15,7 +15,7 @@ import (
 // its client, and ends on Close.
 func TestServeSession(t *testing.T) {
 	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
-	go serve()
+	go serve(false)
 	for range 100 { // wait for the socket
 		if c, _, _, err := dial(false); err == nil {
 			c.Close()
