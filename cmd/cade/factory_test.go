@@ -151,7 +151,7 @@ printf '%s\n' '{"type":"result","subtype":"success","is_error":false,"result":"T
 		t.Fatalf("branch %q", b)
 	}
 	in, _ := os.ReadFile(filepath.Join(wt, "prompt.txt"))
-	for _, want := range []string{"Write a plan.", "# Ticket MMP-1: Login", "Add login.", "pm: soon", "feat/MMP-1", `"status": "done"`} {
+	for _, want := range []string{"Write a plan.", "# Ticket MMP-1: Login", "Add login.", "pm: soon", "feat/MMP-1", "base branch is main", `"status": "done"`} {
 		if !strings.Contains(string(in), want) {
 			t.Errorf("prompt lacks %q", want)
 		}

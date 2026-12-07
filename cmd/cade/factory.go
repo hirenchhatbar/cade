@@ -515,7 +515,7 @@ func (f *factory) prompt(j *job) (string, error) {
 		}
 	}
 	if b := j.branch(); b != "" {
-		fmt.Fprintf(&s, "\n# Branch\n\nWork on branch %s, already checked out.\n", b)
+		fmt.Fprintf(&s, "\n# Branch\n\nWork on branch %s, already checked out. Its base branch is %s: target pull or merge requests at it.\n", b, j.p.BaseBranch)
 	}
 	s.WriteString(resultContract)
 	return s.String(), nil
