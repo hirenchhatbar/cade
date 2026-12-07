@@ -870,7 +870,7 @@ func (a *app) drawSettings(win vaxis.Window) {
 	if st.typing {
 		editor = st.cmd + "▏"
 	}
-	rows := [settingRows][2]string{
+	general := [settingRows][2]string{
 		setTheme:   {"Theme", "‹ " + cmp.Or(a.cfg.Theme, defaultTheme) + " ›"},
 		setBar:     {"Status bar (S)", bar},
 		setBarH:    {"Status bar height", barH},
@@ -885,6 +885,31 @@ func (a *app) drawSettings(win vaxis.Window) {
 		setEditor:  {"Editor (" + editorKey + ")", editor},
 		setEdit:    {"Edit config.yaml", "in " + envEditor() + ", checked on save"},
 	}
+	rows, file, note := general[:], "config.yaml", "; the config before the edit is still in use"
+	if st.tab == tabFactory {
+		f := st.fac
+		enabled := "☐"
+		if f.Enabled {
+			enabled = "☑"
+		}
+		rows, file, note = [][2]string{
+			facEnabled:     {"Enabled", enabled},
+			facInterval:    {"Poll interval", "‹ " + shortDur(f.Poll.Interval) + " ›"},
+			facConcurrency: {"Concurrency", fmt.Sprintf("‹ %d ›", f.Poll.Concurrency)},
+			facRejections:  {"Rejections", fmt.Sprintf("‹ %d ›", f.Limits.Rejections)},
+			facTimeout:     {"Session timeout", "‹ " + shortDur(f.Limits.SessionTimeout) + " ›"},
+			facEdit:        {"Edit factory.yaml", "in " + envEditor() + ", checked on save"},
+		}, "factory.yaml", ""
+	}
+	tabs := []vaxis.Segment{{Text: " ", Style: on(th.base)}}
+	for i, name := range []string{"1 General", "2 Factory"} {
+		style := on(th.muted)
+		if i == st.tab {
+			style = th.sel
+		}
+		tabs = append(tabs, vaxis.Segment{Text: " " + name + " ", Style: style}, vaxis.Segment{Text: " ", Style: on(th.base)})
+	}
+	box.PrintTruncate(titleH, tabs...)
 	for i, r := range rows {
 		base, label, mark := on(th.base), on(th.key), "   "
 		if i == st.sel {
@@ -896,8 +921,8 @@ func (a *app) drawSettings(win vaxis.Window) {
 			vaxis.Segment{Text: pad(r[1], bw-21), Style: base})
 	}
 	if len(st.issues) > 0 {
-		y := titleH + settingRows + 2
-		box.PrintTruncate(y, vaxis.Segment{Text: fmt.Sprintf(" ✗ config.yaml: %d issue(s); the config before the edit is still in use", len(st.issues)), Style: on(th.err)})
+		y := titleH + len(rows) + 2
+		box.PrintTruncate(y, vaxis.Segment{Text: fmt.Sprintf(" ✗ %s: %d issue(s)%s", file, len(st.issues), note), Style: on(th.err)})
 		for i, is := range st.issues {
 			if y+1+i >= bh-1 { // screen too short: keep the key hint
 				break
@@ -913,8 +938,12 @@ func (a *app) settingsHint() string {
 	switch {
 	case a.set.typing:
 		return "[⏎] save (empty = $VISUAL, else $EDITOR)  [Esc] cancel"
+	case a.set.tab == tabFactory && len(a.set.issues) > 0:
+		return "[e] edit again  [1/2] tab  [Esc] close"
+	case a.set.tab == tabFactory:
+		return "[↑↓] pick  [←→/⏎] change  [1/2] tab  [e] edit factory.yaml  [Esc] close"
 	case len(a.set.issues) > 0:
 		return "[e] edit again  [Esc] keep old config"
 	}
-	return "[↑↓] pick  [←→/⏎] change  [e] edit config  [Esc] close"
+	return "[↑↓] pick  [←→/⏎] change  [1/2] tab  [e] edit config  [Esc] close"
 }

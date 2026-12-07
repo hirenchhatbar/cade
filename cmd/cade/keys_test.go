@@ -3,10 +3,12 @@ package main
 import (
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"go.rockorager.dev/vaxis"
 	"go.rockorager.dev/vaxis/widgets/term"
@@ -571,6 +573,48 @@ func TestEditorSetting(t *testing.T) {
 	a.settingsKey(vaxis.Key{Keycode: vaxis.KeyEsc})
 	if a.set == nil || a.set.typing || a.editorCmd() != "nvim ." {
 		t.Fatalf("Esc: set %v cmd %q", a.set, a.editorCmd())
+	}
+}
+
+// 2 shows the Factory tab, read from factory.yaml; its rows write factory.yaml; 1 goes back.
+func TestFactorySettings(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	if err := saveConfig(factoryPath(), "50m", "limits", "sessionTimeout"); err != nil {
+		t.Fatal(err)
+	}
+	a := &app{set: &settings{sel: setTheme}}
+	key := func(r rune) { a.settingsKey(vaxis.Key{Keycode: r, Text: string(r)}) }
+	key('2')
+	if a.set.tab != tabFactory || a.set.fac.Limits.SessionTimeout != 50*time.Minute || a.set.fac.Poll.Interval != time.Minute {
+		t.Fatalf("tab %d fac %+v", a.set.tab, a.set.fac)
+	}
+	a.settingsKey(vaxis.Key{Keycode: vaxis.KeyEnter}) // Enabled
+	for range 4 {
+		key('j')
+	}
+	key('l') // Session timeout: 55m
+	key('j')
+	key('j') // stops on the last row
+	key('k')
+	key('l')
+	f, issues, err := parseFactory(factoryPath())
+	if err != nil || issues != nil || !f.Enabled || f.Limits.SessionTimeout != time.Hour || a.set.fac.Limits.SessionTimeout != time.Hour {
+		t.Fatalf("saved %+v issues %v err %v", f, issues, err)
+	}
+	if b, _ := os.ReadFile(factoryPath()); !strings.Contains(string(b), "sessionTimeout: 1h\n") {
+		t.Fatalf("factory.yaml:\n%s", b)
+	}
+	key('1')
+	if a.set.tab != tabGeneral || a.set.sel != setTheme {
+		t.Fatalf("back: tab %d sel %d", a.set.tab, a.set.sel)
+	}
+}
+
+func TestShortDur(t *testing.T) {
+	for d, want := range map[time.Duration]string{30 * time.Second: "30s", 90 * time.Second: "1m30s", 45 * time.Minute: "45m", time.Hour: "1h", 90 * time.Minute: "1h30m", 10 * time.Second: "10s"} {
+		if got := shortDur(d); got != want {
+			t.Errorf("shortDur(%v) = %q, want %q", d, got, want)
+		}
 	}
 }
 

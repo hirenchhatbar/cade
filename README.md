@@ -80,7 +80,7 @@ The tables below are the output of `cade --keys`; regenerate them from there whe
 | `g/G` | top / end |
 | `⇥` | go to Claude pane |
 | `-/+` | narrower / wider sidebar (or drag the line beside it), remembered |
-| `,` | settings: theme, status bar and its height, sidebar side and width, shell, diff and editor size, editor command, edit config.yaml in $EDITOR |
+| `,` | settings: theme, status bar and its height, sidebar side and width, shell, diff and editor size, editor command, edit config.yaml in $EDITOR; Factory tab: factory.yaml |
 | `?` | this help |
 | `q` | quit (asks while the shell or editor runs) |
 | `S` | show / hide the status bar, remembered; its height in , settings |
@@ -377,7 +377,8 @@ the editor without saving.
 
 ### Settings dialog
 
-`,` opens settings. Picking a theme applies at once and writes the `theme` key to `config.yaml`;
+`,` opens settings. The dialog has two tabs: `1` shows "General" (the rows below), `2` shows
+"Factory" (the software factory's `factory.yaml`). Picking a theme applies at once and writes the `theme` key to `config.yaml`;
 the rest of the file, comments included, is kept (indentation is normalised to two spaces).
 "Confirm quit" switches `quit.confirm`, written to `config.yaml` the same way.
 "Status bar (S)" shows or hides the status bar, like `S`; it is saved in `state.json`.
@@ -393,13 +394,44 @@ save Cade checks the file: a clean one takes effect at once (account changes app
 started after it), otherwise the dialog lists the issues and the config from before the edit stays
 in use. Bells from Claude while the editor is open are missed.
 
+The "Factory" tab reads `factory.yaml` each time it is shown and writes every change to it the
+same way, creating the file if it is missing. "Enabled" toggles `enabled`. "Poll interval" steps
+`poll.interval` by 30s (30s to 1h), "Concurrency" `poll.concurrency` (1 to 8), "Rejections"
+`limits.rejections` (1 to 10) and "Session timeout" `limits.sessionTimeout` by 5m (5m to 4h).
+Durations are written in short form, such as `45m` or `1h30m`. "Edit factory.yaml" opens the file
+in the editor like "Edit config.yaml"; on save the dialog lists unknown keys as issues.
+
 `cade --check` lists every problem in `config.yaml` (unknown keys with a "did you mean", a bad
 `default`, programs not on `PATH`, a bad theme, missing `configDir` and `dirs` directories) and
-exits 1 if there are any. Themes colour Cade's own panels only; the Claude pane
+exits 1 if there are any. It then checks `factory.yaml`, see [Software factory](#software-factory). Themes colour Cade's own panels only; the Claude pane
 uses Claude's `/theme`.
 
 `config.json` from older versions is no longer read. JSON is valid YAML, so renaming it to
 `config.yaml` is enough.
+
+### Software factory
+
+`cade --serve` also runs the software factory: it polls a task tracker (Jira for now), runs
+headless Claude sessions on the tickets assigned to the AI agent account, and moves each ticket
+to its next state. People approve plans, review PRs and test. The design is in
+`docs/software-factory/PRD.md`, the team process in `docs/software-factory/PLAYBOOK.md`.
+
+- Configure it in `~/.config/cade/factory.yaml` (sample in the PRD). Credentials are `$VAR`
+  environment variables only; sessions do not get them, except `GH_TOKEN`.
+- `enabled: false` (or the Factory tab of the `,` dialog) pauses it.
+- One Jira project can feed several repos: give each project in `factory.yaml` a `label`, and
+  label each ticket with the repo it belongs to.
+- The build step opens a GitHub PR with `gh` (`GH_TOKEN`), or a GitLab MR with `glab`
+  (`GITLAB_TOKEN`) when the repo's `origin` is on GitLab.
+- Each ticket gets a worktree and branch at `<repo>/.worktrees/<KEY>`; `.worktrees/` must be
+  gitignored. Remove worktrees by hand with `git worktree remove`.
+- `cade --check [-o, --online] [project]` checks `config.yaml`, `factory.yaml` and each
+  project's setup; `--online` also logs in to the tracker, checks GitHub or GitLab push access and the
+  Claude proxy. It prints only "set" or "missing" for secrets.
+- `cade --progress [project]` prints each ticket's state, step, session status and last
+  activity once; `watch -n 5 cade --progress` for a live view. It works while the server is down.
+- State: `~/.config/cade/factory-state.json`. Logs: `~/.cache/cade/factory/` (`factory.log`,
+  and one stream-json log per ticket).
 
 ### Claude accounts
 
@@ -460,6 +492,8 @@ All Go commands run in Docker through `compose.yaml`. `make bump` runs on the ho
 | `cmd/cade/projects.go` | project list and state files |
 | `cmd/cade/theme.go` | themes |
 | `cmd/cade/config.go` | `config.yaml` and Claude accounts |
+| `cmd/cade/factory*.go` | software factory: `factory.yaml`, main loop, `--check`, `--progress` |
+| `cmd/cade/jira.go` | Jira connector of the software factory |
 | `third_party/vaxis` | vendored [Vaxis](https://git.sr.ht/~rockorager/vaxis) v0.17.1 |
 
 Vaxis is vendored (via a `replace` in `go.mod`) for one added file,

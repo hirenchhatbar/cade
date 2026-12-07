@@ -78,7 +78,7 @@ var sidebarKeys = []binding{
 	{label: "-/+", keys: []string{"-"}, hint: "width", help: "narrower / wider sidebar (or drag the line beside it), remembered",
 		run: func(a *app) { a.stepSide(-1) }},
 	{keys: []string{"+", "="}, run: func(a *app) { a.stepSide(1) }},
-	{label: ",", keys: []string{","}, hint: "settings", help: "settings: theme, status bar and its height, sidebar side and width, shell, diff and editor size, editor command, edit config.yaml in $EDITOR",
+	{label: ",", keys: []string{","}, hint: "settings", help: "settings: theme, status bar and its height, sidebar side and width, shell, diff and editor size, editor command, edit config.yaml in $EDITOR; Factory tab: factory.yaml",
 		run: func(a *app) { a.set = &settings{} }},
 	{label: "?", keys: []string{"?"}, hint: "help", help: "this help", idle: "all shortcuts",
 		run: func(a *app) { a.help = true }},
@@ -978,6 +978,23 @@ const (
 	settingRows
 )
 
+// Settings dialog tabs, picked with 1 and 2.
+const (
+	tabGeneral = iota
+	tabFactory
+)
+
+// factoryRows are the settings dialog's Factory tab rows, in order.
+const (
+	facEnabled = iota
+	facInterval
+	facConcurrency
+	facRejections
+	facTimeout
+	facEdit
+	factoryRows
+)
+
 // settingsKey drives the settings dialog; drawSettings renders it.
 func (a *app) settingsKey(k vaxis.Key) {
 	st := a.set
@@ -1000,7 +1017,18 @@ func (a *app) settingsKey(k vaxis.Key) {
 	case k.MatchString("Up"), k.MatchString("k"), k.MatchString("Shift+Tab"): // before Tab, which Shift+Tab also matches
 		st.sel = max(st.sel-1, 0)
 	case k.MatchString("Down"), k.MatchString("j"), k.MatchString("Tab"):
-		st.sel = min(st.sel+1, settingRows-1)
+		n := settingRows
+		if st.tab == tabFactory {
+			n = factoryRows
+		}
+		st.sel = min(st.sel+1, n-1)
+	case k.MatchString("1"):
+		st.tab, st.sel, st.issues = tabGeneral, 0, nil
+	case k.MatchString("2"):
+		st.tab, st.sel = tabFactory, 0
+		a.loadFactory()
+	case st.tab == tabFactory:
+		a.factoryKey(k, change)
 	case k.MatchString("e"), st.sel == setEdit && change:
 		a.editConfig()
 	case st.sel == setTheme && (k.MatchString("Left") || k.MatchString("h")):
@@ -1040,4 +1068,70 @@ func (a *app) settingsKey(k vaxis.Key) {
 	case st.sel == setEditor && change:
 		st.typing, st.cmd = true, a.cfg.Editor.Cmd
 	}
+}
+
+// factoryKey drives the settings dialog's Factory tab, writing each change to factory.yaml.
+func (a *app) factoryKey(k vaxis.Key, change bool) {
+	st, f := a.set, &a.set.fac
+	dir := 0
+	switch {
+	case k.MatchString("Left"), k.MatchString("h"):
+		dir = -1
+	case change, k.MatchString("Right"), k.MatchString("l"):
+		dir = 1
+	}
+	switch {
+	case k.MatchString("e"), st.sel == facEdit && change:
+		a.editFactory()
+	case dir == 0, st.sel == facEdit:
+	case st.sel == facEnabled:
+		setFactory(a, &f.Enabled, !f.Enabled, "enabled")
+	case st.sel == facInterval:
+		setFactory(a, &f.Poll.Interval, step(f.Poll.Interval, dir, 30*time.Second, 30*time.Second, time.Hour), "poll", "interval")
+	case st.sel == facConcurrency:
+		setFactory(a, &f.Poll.Concurrency, step(f.Poll.Concurrency, dir, 1, 1, 8), "poll", "concurrency")
+	case st.sel == facRejections:
+		setFactory(a, &f.Limits.Rejections, step(f.Limits.Rejections, dir, 1, 1, 10), "limits", "rejections")
+	case st.sel == facTimeout:
+		setFactory(a, &f.Limits.SessionTimeout, step(f.Limits.SessionTimeout, dir, 5*time.Minute, 5*time.Minute, 4*time.Hour), "limits", "sessionTimeout")
+	}
+}
+
+// loadFactory reads factory.yaml into the Factory tab, its issues below the rows.
+func (a *app) loadFactory() {
+	f, issues, err := parseFactory(factoryPath())
+	if err != nil {
+		issues = append(issues, err.Error())
+	}
+	a.set.fac, a.set.issues = f, issues
+}
+
+// setFactory writes v to factory.yaml at keys, then to *dst.
+func setFactory[T any](a *app, dst *T, v T, keys ...string) {
+	var val any = v
+	if d, ok := val.(time.Duration); ok {
+		val = shortDur(d)
+	}
+	if err := saveConfig(factoryPath(), val, keys...); err != nil {
+		a.fail("save failed: ", err)
+		return
+	}
+	*dst = v
+}
+
+// step moves v by dir steps of by, kept within lo..hi.
+func step[T int | time.Duration](v T, dir int, by, lo, hi T) T {
+	return min(max(v+T(dir)*by, lo), hi)
+}
+
+// shortDur is d without zero trailing units: 45m, 1h30m, 1m30s.
+func shortDur(d time.Duration) string {
+	s := d.String()
+	if strings.HasSuffix(s, "m0s") {
+		s = strings.TrimSuffix(s, "0s")
+	}
+	if strings.HasSuffix(s, "h0m") {
+		s = strings.TrimSuffix(s, "0m")
+	}
+	return s
 }

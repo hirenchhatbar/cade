@@ -5,7 +5,11 @@
 ├── cmd/cade/            # the app: one `main` package, tests beside each file
 │   ├── main.go          # startup, event loop, layout, Claude pane
 │   ├── config.go        # config.yaml (read, check, saveConfig) and Claude accounts
-│   ├── serve.go         # session server (`cade --serve`): Claude sessions outlive cade; socket protocol
+│   ├── serve.go         # session server (`cade --serve`): Claude sessions outlive cade; socket protocol; starts the factory
+│   ├── factory_config.go   # factory.yaml (read, offline check), tracker interface, ticket
+│   ├── factory.go          # software factory main loop: poll, ticket lock, worktree, headless session, hooks, factory-state.json
+│   ├── factory_progress.go # `--progress` and `--check` (offline and `--online`)
+│   ├── jira.go             # Jira connector (tracker interface)
 │   ├── remote.go        # pane interface and remoteTerm: a session the server runs, drawn from its frames
 │   ├── keys.go          # key bindings: single source for handling, hints and help dialog
 │   ├── tree.go          # sidebar model: projects, sessions, cursor, scroll
