@@ -102,7 +102,7 @@ var jqlEscape = strings.NewReplacer(`\`, `\\`, `"`, `\"`)
 
 func jqlQuote(s string) string { return `"` + jqlEscape.Replace(s) + `"` }
 
-func (j *jira) Poll(ctx context.Context, project string, states []string, role string) ([]ticket, error) {
+func (j *jira) Poll(ctx context.Context, project, label string, states []string, role string) ([]ticket, error) {
 	if len(states) == 0 {
 		return nil, nil
 	}
@@ -119,6 +119,9 @@ func (j *jira) Poll(ctx context.Context, project string, states []string, role s
 		quoted[i] = jqlQuote(st)
 	}
 	jql := fmt.Sprintf("project = %s AND assignee = %s AND status in (%s)", jqlQuote(project), jqlQuote(user), strings.Join(quoted, ", "))
+	if label != "" {
+		jql += " AND labels = " + jqlQuote(label)
+	}
 	var ts []ticket
 	for token := ""; ; {
 		req := map[string]any{"jql": jql, "fields": []string{"summary", "description", "issuetype", "status"}, "maxResults": 100}

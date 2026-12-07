@@ -68,7 +68,8 @@ type stepConfig struct {
 
 type factoryProject struct {
 	Connector  string               `yaml:"connector"`
-	Key        string               `yaml:"key"` // tracker project key
+	Key        string               `yaml:"key"`   // tracker project key
+	Label      string               `yaml:"label"` // only tickets with this label; needed when projects share a key
 	Repo       string               `yaml:"repo"`
 	BaseBranch string               `yaml:"baseBranch"`
 	Types      map[string]issueType `yaml:"types"` // issue type -> workflow, branch
@@ -111,8 +112,8 @@ type ticket struct {
 // tracker is a connector: one task tracker. The core only uses workflow
 // state and role names; the connector maps them to its tool (D4).
 type tracker interface {
-	// Poll lists the project's tickets in states, assigned to role.
-	Poll(ctx context.Context, project string, states []string, role string) ([]ticket, error)
+	// Poll lists the project's tickets in states, assigned to role, with label when it is set.
+	Poll(ctx context.Context, project, label string, states []string, role string) ([]ticket, error)
 	Move(ctx context.Context, t ticket, state string) error
 	Assign(ctx context.Context, t ticket, role string) error
 	Comment(ctx context.Context, t ticket, body string) error
@@ -198,7 +199,7 @@ func factoryVars(path string) []string {
 // for project only when it is set. Each line is "<what>: <problem>".
 func checkFactory(f factoryConfig, path, home string, cfg config, project string) (issues []string) {
 	add := func(format string, a ...any) { issues = append(issues, fmt.Sprintf(format, a...)) }
-	for _, v := range append(factoryVars(path), "GH_TOKEN") {
+	for _, v := range factoryVars(path) {
 		if os.Getenv(v) == "" {
 			add("env %s: missing", v)
 		}
@@ -236,11 +237,23 @@ func checkFactory(f factoryConfig, path, home string, cfg config, project string
 			}
 		}
 	}
+	shared := map[string][]string{} // connector/key -> projects; they must split tickets by label
 	for _, name := range slices.Sorted(maps.Keys(f.Projects)) {
+		p := f.Projects[name]
+		shared[p.Connector+"/"+p.Key] = append(shared[p.Connector+"/"+p.Key], name)
 		if project != "" && name != project {
 			continue
 		}
 		issues = append(issues, f.checkProject(name, home, cfg)...)
+	}
+	for _, names := range shared {
+		labels := map[string]bool{}
+		for _, n := range names {
+			labels[f.Projects[n].Label] = true
+		}
+		if len(names) > 1 && (labels[""] || len(labels) < len(names)) {
+			add("projects %s share key %s: give each a different label", strings.Join(names, ", "), f.Projects[names[0]].Key)
+		}
 	}
 	if project != "" {
 		if _, ok := f.Projects[project]; !ok {
@@ -313,7 +326,36 @@ func (f factoryConfig) checkProject(name, home string, cfg config) (issues []str
 	if bin := cfg.account(repo, home).argv(home, repo)[0]; !onPath(bin) {
 		add("account command %s not found in PATH", bin)
 	}
+	fg := forge(repo)
+	if !onPath(fg.cli) {
+		add("%s not found in PATH", fg.cli)
+	}
+	if os.Getenv(fg.token) == "" {
+		add("env %s: missing", fg.token)
+	}
 	return issues
+}
+
+// forgeInfo is where a repo's origin lives, and the CLI and token sessions use to open a PR or MR (D18).
+type forgeInfo struct {
+	gitlab     bool
+	cli, token string
+	path       string // group/project, from the origin URL
+}
+
+// forge reads repo's origin: GitLab when its host says so, else GitHub.
+func forge(repo string) forgeInfo {
+	u, _ := gitOut(repo, "remote", "get-url", "origin")
+	host, path := "", strings.TrimSuffix(u, ".git")
+	if _, rest, ok := strings.Cut(path, "://"); ok { // https://host/path, ssh://git@host/path
+		host, path, _ = strings.Cut(rest, "/")
+	} else if h, p, ok := strings.Cut(path, ":"); ok { // git@host:path; host may be an ssh alias
+		host, path = h, p
+	}
+	if strings.Contains(host, "gitlab") {
+		return forgeInfo{gitlab: true, cli: "glab", token: "GITLAB_TOKEN", path: path}
+	}
+	return forgeInfo{cli: "gh", token: "GH_TOKEN", path: path}
 }
 
 func isFile(path string) bool { st, err := os.Stat(path); return err == nil && !st.IsDir() }

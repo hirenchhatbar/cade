@@ -419,10 +419,14 @@ to its next state. People approve plans, review PRs and test. The design is in
 - Configure it in `~/.config/cade/factory.yaml` (sample in the PRD). Credentials are `$VAR`
   environment variables only; sessions do not get them, except `GH_TOKEN`.
 - `enabled: false` (or the Factory tab of the `,` dialog) pauses it.
+- One Jira project can feed several repos: give each project in `factory.yaml` a `label`, and
+  label each ticket with the repo it belongs to.
+- The build step opens a GitHub PR with `gh` (`GH_TOKEN`), or a GitLab MR with `glab`
+  (`GITLAB_TOKEN`) when the repo's `origin` is on GitLab.
 - Each ticket gets a worktree and branch at `<repo>/.worktrees/<KEY>`; `.worktrees/` must be
   gitignored. Remove worktrees by hand with `git worktree remove`.
 - `cade --check [-o, --online] [project]` checks `config.yaml`, `factory.yaml` and each
-  project's setup; `--online` also logs in to the tracker, checks GitHub push access and the
+  project's setup; `--online` also logs in to the tracker, checks GitHub or GitLab push access and the
   Claude proxy. It prints only "set" or "missing" for secrets.
 - `cade --progress [project]` prints each ticket's state, step, session status and last
   activity once; `watch -n 5 cade --progress` for a live view. It works while the server is down.

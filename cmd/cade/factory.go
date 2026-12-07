@@ -213,7 +213,7 @@ func (f *factory) pollProject(ctx context.Context, fc factoryConfig, cfg config,
 	if len(states) == 0 {
 		return
 	}
-	ts, err := tr.Poll(ctx, p.Key, states, claudeRole)
+	ts, err := tr.Poll(ctx, p.Key, p.Label, states, claudeRole)
 	if err != nil {
 		f.log.Printf("%s: poll: %v", name, err)
 		return
@@ -396,16 +396,28 @@ func (f *factory) apply(ctx context.Context, j *job, m pendingMove) {
 	}
 }
 
-// prComment is the build step's output: the PR link, found with gh.
+// prComment is the build step's output: the PR or MR link, found with gh or glab.
 func (f *factory) prComment(j *job, summary string) string {
 	var r ticketRec
 	f.mu.Lock()
 	r = *f.rec(j)
 	f.mu.Unlock()
+	fg := forge(r.Worktree)
 	cmd := exec.Command("gh", "pr", "view", r.Branch, "--json", "url", "-q", ".url")
+	if fg.gitlab {
+		// -R: an ssh host alias in origin would hide the GitLab host from glab
+		cmd = exec.Command("glab", "mr", "view", r.Branch, "-R", fg.path, "-F", "json")
+	}
 	cmd.Dir = r.Worktree
 	out, err := cmd.Output()
 	url := strings.TrimSpace(string(out))
+	if fg.gitlab {
+		var mr struct {
+			WebURL string `json:"web_url"`
+		}
+		json.Unmarshal(out, &mr)
+		url = mr.WebURL
+	}
 	if err != nil || url == "" {
 		return summary
 	}
@@ -614,11 +626,11 @@ func resultBlock(answer string) (resultJSON, string, bool) {
 	return resultJSON{}, answer, false
 }
 
-// sessionEnv drops factory credentials from env; GH_TOKEN stays for gh (D18, D20).
+// sessionEnv drops factory credentials from env; GH_TOKEN and GITLAB_TOKEN stay for gh and glab (D18, D20).
 func sessionEnv(env, vars []string) []string {
 	return slices.DeleteFunc(env, func(kv string) bool {
 		k, _, _ := strings.Cut(kv, "=")
-		return k != "GH_TOKEN" && slices.Contains(vars, k)
+		return k != "GH_TOKEN" && k != "GITLAB_TOKEN" && slices.Contains(vars, k)
 	})
 }
 

@@ -45,13 +45,13 @@ func TestJiraPoll(t *testing.T) {
 		"GET /rest/api/2/issue/MMP-1/comment": `{"total":1,"comments":[{"author":{"displayName":"Ann"},"created":"2026-01-01","body":"hi"}]}`,
 		"GET /rest/api/2/issue/MMP-2/comment": `{"total":0,"comments":[]}`,
 	})
-	ts, err := j.Poll(context.Background(), "MMP", []string{"plan", "review"}, "claude")
+	ts, err := j.Poll(context.Background(), "MMP", "api", []string{"plan", "review"}, "claude")
 	if err != nil {
 		t.Fatal(err)
 	}
 	var req struct{ JQL string }
 	json.Unmarshal([]byte(got["POST /rest/api/2/search/jql"]), &req)
-	if want := `project = "MMP" AND assignee = "acc-ai" AND status in ("To Plan", "Plan Review")`; req.JQL != want {
+	if want := `project = "MMP" AND assignee = "acc-ai" AND status in ("To Plan", "Plan Review") AND labels = "api"`; req.JQL != want {
 		t.Errorf("jql = %q, want %q", req.JQL, want)
 	}
 	if len(ts) != 2 || ts[0].State != "plan" || ts[0].Type != "Story" || ts[1].State != "" {

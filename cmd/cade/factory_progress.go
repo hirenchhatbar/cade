@@ -8,6 +8,7 @@ import (
 	"io"
 	"maps"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -150,6 +151,48 @@ func report(out io.Writer, path string, issues []string) {
 	fmt.Fprintf(out, "%s:\n%s\n", path, indent(strings.Join(issues, "\n")))
 }
 
+// pushAccess reads from the API whether the token may push to repo's origin; "" = it may.
+func pushAccess(ctx context.Context, repo string) string {
+	fg := forge(repo)
+	if !fg.gitlab {
+		cmd := exec.CommandContext(ctx, "gh", "repo", "view", "--json", "viewerPermission", "-q", ".viewerPermission")
+		cmd.Dir = repo
+		perm, err := cmd.Output()
+		switch got := strings.TrimSpace(string(perm)); {
+		case err != nil:
+			return "GitHub: gh repo view failed (GH_TOKEN valid?)"
+		case !slices.Contains([]string{"ADMIN", "MAINTAIN", "WRITE"}, got):
+			return "GitHub: no push permission (" + got + ")"
+		}
+		return ""
+	}
+	cmd := exec.CommandContext(ctx, "glab", "api", "projects/"+url.PathEscape(fg.path))
+	cmd.Dir = repo
+	out, err := cmd.Output()
+	type access struct {
+		Level int `json:"access_level"`
+	}
+	var p struct {
+		Permissions struct {
+			Project *access `json:"project_access"`
+			Group   *access `json:"group_access"`
+		} `json:"permissions"`
+	}
+	if err != nil || json.Unmarshal(out, &p) != nil {
+		return "GitLab: glab api failed for " + fg.path + " (GITLAB_TOKEN valid?)"
+	}
+	level := 0
+	for _, a := range []*access{p.Permissions.Project, p.Permissions.Group} {
+		if a != nil {
+			level = max(level, a.Level)
+		}
+	}
+	if level < 30 { // 30 = Developer, the lowest role that may push
+		return fmt.Sprintf("GitLab: no push permission (access level %d)", level)
+	}
+	return ""
+}
+
 // checkOnline checks each project's connector, GitHub push access and the Claude proxy.
 func checkOnline(fc factoryConfig, home string, cfg config, project string) (issues []string) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
@@ -169,14 +212,8 @@ func checkOnline(fc factoryConfig, home string, cfg config, project string) (iss
 		}
 		// the permission comes from the API; nothing is pushed
 		repo := expand(p.Repo, home, "")
-		cmd := exec.CommandContext(ctx, "gh", "repo", "view", "--json", "viewerPermission", "-q", ".viewerPermission")
-		cmd.Dir = repo
-		perm, err := cmd.Output()
-		switch got := strings.TrimSpace(string(perm)); {
-		case err != nil:
-			issues = append(issues, at+"GitHub: gh repo view failed (GH_TOKEN valid?)")
-		case !slices.Contains([]string{"ADMIN", "MAINTAIN", "WRITE"}, got):
-			issues = append(issues, at+"GitHub: no push permission ("+got+")")
+		if is := pushAccess(ctx, repo); is != "" {
+			issues = append(issues, at+is)
 		}
 		acc := cfg.account(repo, home)
 		base := cmp.Or(expand(acc.Env["ANTHROPIC_BASE_URL"], home, repo), os.Getenv("ANTHROPIC_BASE_URL"))

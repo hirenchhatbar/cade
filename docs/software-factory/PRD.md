@@ -52,7 +52,8 @@ The team process that this mode automates is in `PLAYBOOK.md`.
 | D15 | Factory code lives in its own files. It reuses `account.cmd()`, the `pane` interface and toasts, and does not copy them. | Single source of truth; small changes to existing files. |
 | D16 | The state machine is plain Go: a lookup of `workflows[name][state]` on the parsed YAML. No state machine package (`looplab/fsm`, `qmuntal/stateless`). | The tracker holds the state and people make most transitions, so an in-memory FSM would only duplicate it. No new dependency for a few lines. |
 | D17 | Sessions run through the account `command` (`claude-firejail.sh`: firejail plus `--dangerously-skip-permissions`). The factory adds no permission flags. | firejail is the safety boundary, the same as for interactive sessions. |
-| D18 | The build session opens the PR with `gh`, authenticated by `$GH_TOKEN`. The sandbox gives the session the token and push access. | One standard tool; the credential stays an environment variable. |
+| D18 | The build session opens the PR with `gh` (`$GH_TOKEN`), or the MR with `glab` (`$GITLAB_TOKEN`) when `origin` is on GitLab. cade finds the link the same way. The sandbox gives the session the token and push access. | One standard tool per forge; the credential stays an environment variable. |
+| D42 | Several projects may share one tracker project key when each sets a different `label`; cade only polls tickets with that label. | One Jira project can cover several repos (for example api and ui). |
 | D19 | The factory runs inside `cade --serve`, outside the sandbox. | It is already the long-running process that hosts sessions. |
 | D20 | cade removes the factory's credentials (connector tokens, hook URLs) from the session environment. `GH_TOKEN` stays. | The agent must not see tracker credentials. |
 | D21 | Intake: a ticket qualifies when it is assigned to the dedicated AI agent account in the tracker. | One clear rule; whoever assigns decides. |
@@ -309,6 +310,7 @@ Config rules:
 - Parse strictly, like `config.yaml` (`KnownFields(true)`), and check the file with `cade --check`.
 - A failed session or an open question always goes to `blocked`; workflows do not list it per state.
 - The worktree and branch are created at a ticket's first Claude step (D33); workflows do not mark it.
+- `label` (optional) limits a project to tickets with that label. Projects that share a `key` must each set a different one (D42).
 
 ## Open questions
 

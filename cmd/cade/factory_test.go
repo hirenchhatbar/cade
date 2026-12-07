@@ -41,6 +41,21 @@ func TestJudge(t *testing.T) {
 	}
 }
 
+func TestForge(t *testing.T) {
+	repo := t.TempDir()
+	run(t, repo, "git", "init", "-q")
+	for u, want := range map[string]forgeInfo{
+		"git@gitlab.com-personal:weignyte/care-preference-v2/api.git": {gitlab: true, cli: "glab", token: "GITLAB_TOKEN", path: "weignyte/care-preference-v2/api"},
+		"https://github.com/o/r.git":                                  {cli: "gh", token: "GH_TOKEN", path: "o/r"},
+	} {
+		exec.Command("git", "-C", repo, "remote", "remove", "origin").Run()
+		run(t, repo, "git", "remote", "add", "origin", u)
+		if got := forge(repo); got != want {
+			t.Errorf("%s: %+v", u, got)
+		}
+	}
+}
+
 func TestFactoryVarsAndEnv(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "factory.yaml")
 	os.WriteFile(path, []byte("token: $JIRA_TOKEN # not $IN_COMMENT\nurl: ${HOOK}/x\nrepo: $PWD\n"), 0o600)
@@ -61,7 +76,7 @@ type fakeTracker struct {
 	calls   []string
 }
 
-func (f *fakeTracker) Poll(_ context.Context, _ string, states []string, role string) ([]ticket, error) {
+func (f *fakeTracker) Poll(_ context.Context, _, _ string, states []string, role string) ([]ticket, error) {
 	f.calls = append(f.calls, "poll "+strings.Join(states, ",")+" "+role)
 	return f.tickets, nil
 }
